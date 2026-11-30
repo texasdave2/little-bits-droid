@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>R2 Droid Controller</title>
+<style>
+  :root {
+    --bg: #0d1420;
+    --panel: #162236;
+    --panel2: #1d2d47;
+    --line: #2b4166;
+    --text: #e8eef8;
+    --dim: #8ea3c4;
+    --blue: #2f7bff;
+    --blue2: #1c4fb0;
+    --silver: #c9d3e0;
+    --red: #e5484d;
+    --green: #3fb950;
+    --amber: #f0b429;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line);
+    background: var(--panel2); border-radius: 10px; padding: 10px 14px; }
+  button:hover { border-color: var(--blue); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  button.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; letter-spacing: .5px; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.busy { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .spacer { flex: 1; }
+
+  main { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr);
+    gap: 16px; padding: 16px; min-height: 0; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; min-height: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
+
+  /* drive panel */
+  #drivePanel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #stickBase { position: relative; width: 280px; height: 280px; border-radius: 50%; touch-action: none;
+    background: radial-gradient(circle at 50% 50%, #22385c 0%, #18273f 60%, #121d30 100%);
+    border: 3px solid var(--silver); box-shadow: inset 0 0 30px rgba(0,0,0,.6); }
+  #stickBase::before, #stickBase::after { content: ""; position: absolute; background: rgba(201,211,224,.12); }
+  #stickBase::before { left: 50%; top: 8%; bottom: 8%; width: 2px; transform: translateX(-1px); }
+  #stickBase::after { top: 50%; left: 8%; right: 8%; height: 2px; transform: translateY(-1px); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; margin: -55px 0 0 -55px;
+    border-radius: 50%; z-index: 1; pointer-events: none;
+    background: radial-gradient(circle at 35% 30%, #fff 0%, var(--silver) 30%, #8d9bb0 75%);
+    border: 4px solid var(--blue); box-shadow: 0 6px 18px rgba(0,0,0,.5);
+    display: grid; place-items: center; transition: transform .15s ease-out; }
+  #knob.dragging { transition: none; }
+  #knob::after { content: ""; width: 38px; height: 38px; border-radius: 50%; background: var(--blue);
+    box-shadow: inset 0 0 0 6px var(--blue2); }
+  .readouts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; max-width: 420px; }
+  .meter { background: var(--panel2); border-radius: 10px; padding: 8px 10px; }
+  .meter .label { font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; }
+  .bar { position: relative; height: 10px; border-radius: 5px; background: #0e1828; margin-top: 6px; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--blue); }
+  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--silver); opacity: .5; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  #estop { font-size: 20px; padding: 14px 30px; letter-spacing: 1px; }
+  .slider { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; }
+  .slider label { min-width: 92px; color: var(--dim); font-size: 13px; }
+  .slider input { flex: 1; }
+  .slider output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  .hint { color: var(--dim); font-size: 12px; text-align: center; }
+
+  /* sounds */
+  #soundsPanel { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  #soundGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  #soundGrid button { padding: 14px 8px; font-weight: 600; text-transform: capitalize; position: relative; }
+  #soundGrid button small { position: absolute; top: 3px; right: 6px; font-size: 10px; color: var(--dim); font-weight: 400; }
+  #soundGrid button.flash { background: var(--blue); border-color: var(--blue); }
+  #soundGrid button.unknown { border-style: dashed; color: var(--dim); }
+
+  details { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--silver); }
+  details[open] summary { margin-bottom: 10px; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; font-size: 13px; }
+  .grid2 input[type=range] { width: 100%; }
+  .grid2 output { font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
+  .grid2 .test { padding: 4px 8px; font-size: 12px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 10px; font-size: 13px; }
+  #log { height: 160px; overflow: auto; font: 12px/1.35 Consolas, monospace; background: #0b111c;
+    border-radius: 8px; padding: 8px; white-space: pre-wrap; user-select: text; color: #a9bbd6; }
+  .raw { display: flex; gap: 8px; margin-top: 8px; }
+  .raw input { flex: 1; background: #0b111c; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px; font-family: Consolas, monospace; }
+  ul.tips { margin: 0; padding-left: 18px; font-size: 13px; color: var(--silver); }
+  ul.tips li { margin-bottom: 6px; }
+  ul.tips b { color: var(--amber); }
+  #banner { display: none; background: var(--red); color: #fff; padding: 8px 16px; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div id="banner"></div>
+
+<header>
+  <h1>R2 Droid Controller</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="statusText">Not connected</span></div>
+  <div class="spacer"></div>
+  <span id="padStatus" class="hint"></span>
+  <button id="connectBtn" class="primary">Connect</button>
+  <button id="disconnectBtn" disabled>Disconnect</button>
+</header>
+
+<main>
+  <!-- LEFT: driving -->
+  <section class="card" id="drivePanel">
+    <h2 style="align-self:flex-start">Drive</h2>
+    <div id="stickBase"><div id="knob"></div></div>
+
+    <div class="readouts">
+      <div class="meter">
+        <div class="label"><span>Steering</span><span id="steerTxt">center</span></div>
+        <div class="bar"><i id="steerBar"></i></div>
+      </div>
+      <div class="meter">
+        <div class="label"><span>Drive</span><span id="driveTxt">stop</span></div>
+        <div class="bar"><i id="driveBar"></i></div>
+      </div>
+    </div>
+
+    <div class="slider">
+      <label for="maxSpeed">Speed limit</label>
+      <input type="range" id="maxSpeed" min="10" max="100" step="5">
+      <output id="maxSpeedOut"></output>
+    </div>
+
+    <div class="row">
+      <button id="estop" class="danger">STOP</button>
+    </div>
+    <div class="hint">Drag the stick &middot; keys: W A S D / arrows, Space = stop, 1&ndash;9 = sounds &middot; Xbox / gamepad supported</div>
+  </section>
+
+  <!-- RIGHT: sounds + settings -->
+  <section class="card" id="soundsPanel">
+    <h2>Sounds</h2>
+    <div id="soundGrid"></div>
+
+    <details id="setupDetails">
+      <summary>Hardware checklist (read this if it misbehaves)</summary>
+      <ul class="tips">
+        <li><b>Steering keeps sweeping left/right?</b> The servo bit has a tiny switch: <b>SWING</b> vs <b>TURN</b>. It must be on <b>TURN</b>. In swing mode the servo oscillates by itself no matter what the hub sends.</li>
+        <li><b>Drive only goes one way / creeps when stopped?</b> The DC motor bit has a 3-way switch. Put it in the <b>middle (VAR / bidirectional)</b> position so values above the stop point go forward and below go backward. Then fine-tune <i>Drive stop</i> below until the wheel is still.</li>
+        <li>Check the bits sit in the right hub outputs: steering servo on <b>output 1</b>, drive motor on <b>output 2</b> (swap them in Calibration if your wiring differs).</li>
+        <li>Weak or stuttering motors are usually a low battery. Sounds keep working on low power long after the motors start failing.</li>
+        <li>Only one app can hold the Bluetooth connection. Close other tabs or apps connected to the hub.</li>
+      </ul>
+    </details>
+
+    <details id="calDetails">
+      <summary>Calibration</summary>
+      <div class="grid2" id="calGrid"></div>
+      <div class="checks">
+        <label><input type="checkbox" id="invertSteer"> Invert steering</label>
+        <label><input type="checkbox" id="invertDrive"> Invert drive</label>
+        <label><input type="checkbox" id="swapPorts"> Swap outputs 1/2</label>
+        <label><input type="checkbox" id="keepAlive"> Resend while idle</label>
+      </div>
+      <div class="row" style="margin-top:10px; justify-content:flex-start">
+        <button id="resetCal">Reset to defaults</button>
+      </div>
+    </details>
+
+    <details id="debugDetails">
+      <summary>Debug log &amp; raw commands</summary>
+      <div id="log"></div>
+      <div class="raw">
+        <input id="rawInput" placeholder="raw hex, e.g. 140202897BCC  or  m 2 137  or  s 14">
+        <button id="rawSend">Send</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="logWrites"> Log every packet</label>
+        <label><input type="checkbox" id="acceptAll"> Show all Bluetooth devices when connecting</label>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+/* ===================================================================
+ * Protocol (reverse engineered from the captures in meetar/littlebits-r2d2-controls)
+ *
+ *   Motor/output:  14 02 <port> <value> <crcHi> <crcLo>
+ *   Sound:         1E 01 <soundId>       <crcHi> <crcLo>
+ *
+ *   crc = CRC-16 (poly 0x1021, init 0, no reflection) over the leading
+ *         bytes, XORed with 0xA239 (motor) or 0x8AA3 (sound).
+ *   Verified against all 402 packets captured in the original repo.
+ *
+ *   Ports: 1 = steering servo, 2 = drive motor (0 = hub's other output).
+ *   Value is the littleBits signal level 0..255.
+ * =================================================================== */
+const HUBS = [
+  { name: "w32", service: "d9d9e9e0-aa4e-4797-8151-cb41cedaf2ad", char: "d9d9e9e1-aa4e-4797-8151-cb41cedaf2ad" },
+  { name: "w33", service: "f8e49400-16f2-457e-8426-0fbce4eac6dc", char: "f8e49401-16f2-457e-8426-0fbce4eac6dc" },
+];
+
+function crc16(bytes) {
+  let c = 0;
+  for (const b of bytes) {
+    c ^= b << 8;
+    for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+  }
+  return c;
+}
+function withCrc(bytes, xor) {
+  const c = crc16(bytes) ^ xor;
+  return Uint8Array.from([...bytes, c >> 8, c & 0xFF]);
+}
+const motorPacket = (port, value) => withCrc([0x14, 0x02, port & 0xFF, clampByte(value)], 0xA239);
+const soundPacket = (id) => withCrc([0x1E, 0x01, id & 0xFF], 0x8AA3);
+const toHex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+const clampByte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Self-test against captured packets so a regression is obvious.
+let selfTestOk = true;
+(function selfTest() {
+  const known = [[motorPacket(2, 0x89), "140202897BCC"], [motorPacket(1, 0x96), "14020196CD41"],
+                 [motorPacket(2, 0xFF), "140202FF659D"], [soundPacket(0x1B), "1E011B42AA"],
+                 [soundPacket(0x00), "1E0100E1F0"]];
+  for (const [pkt, want] of known) if (toHex(pkt) !== want) {
+    selfTestOk = false;
+    console.error("protocol self-test failed", toHex(pkt), want);
+    showBanner("Internal protocol self-test failed - see console.");
+  }
+})();
+
+/* ===================================================================
+ * Sounds. Names from interface06 (w32 / droid kit). IDs not in the
+ * original list are shown as "?" buttons so they can be explored.
+ * =================================================================== */
+// [id, name] in display order (an array, because integer object keys get re-sorted)
+const SOUNDS = [
+  [0x0E, "startup"], [0x01, "startup 2"], [0x11, "cheery"], [0x12, "excited"], [0x17, "i love you"],
+  [0x08, "wow!"], [0x0C, "surprise!!"], [0x15, "beep"], [0x16, "bleep"], [0x14, "whistle"],
+  [0x19, "chitter"], [0x18, "chattering"], [0x0A, "story"], [0x00, "thinking"], [0x02, "dubious"],
+  [0x04, "worried"], [0x10, "sad"], [0x13, "descending"], [0x1A, "scold"], [0x1B, "grump"],
+  [0x06, "thbt"], [0x0F, "scream!!"],
+];
+const EXTRA_IDS = [0x03, 0x05, 0x07, 0x09, 0x0B, 0x0D, 0x1C, 0x1D, 0x1E, 0x1F];
+
+/* ===================================================================
+ * Settings (persisted)
+ * =================================================================== */
+const DEFAULTS = {
+  steerLeft: 0xFC, steerCenter: 0x96, steerRight: 0x00,
+  driveFwd: 0xFF, driveStop: 0x89, driveBack: 0x07,
+  driveStart: 18,   // signal steps away from stop before the motor actually moves
+  deadzone: 0.08, expo: 0.35, maxSpeed: 60, sendHz: 20,
+  invertSteer: false, invertDrive: false, swapPorts: false, keepAlive: true,
+};
+const CAL_FIELDS = [
+  ["steerLeft", "Steer full left", 0, 255, 1, "steer"],
+  ["steerCenter", "Steer center", 0, 255, 1, "steer"],
+  ["steerRight", "Steer full right", 0, 255, 1, "steer"],
+  ["driveFwd", "Drive full fwd", 0, 255, 1, "drive"],
+  ["driveStop", "Drive stop", 0, 255, 1, "drive"],
+  ["driveBack", "Drive full back", 0, 255, 1, "drive"],
+  ["driveStart", "Motor start step", 0, 80, 1, null],
+  ["deadzone", "Stick deadzone", 0, 0.4, 0.01, null],
+  ["expo", "Stick expo (fine control)", 0, 0.9, 0.05, null],
+  ["sendHz", "Send rate (Hz)", 5, 40, 1, null],
+];
+let settings = loadSettings();
+function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("r2droid.settings") || "{}") }; }
+  catch { return { ...DEFAULTS }; }
+}
+function saveSettings() { localStorage.setItem("r2droid.settings", JSON.stringify(settings)); }
+const steerPort = () => settings.swapPorts ? 2 : 1;
+const drivePort = () => settings.swapPorts ? 1 : 2;
+
+/* ===================================================================
+ * Logging / UI helpers
+ * =================================================================== */
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+function log(msg) {
+  const t = new Date().toLocaleTimeString([], { hour12: false });
+  logEl.textContent += `${t}  ${msg}\n`;
+  if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-15000);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function showBanner(msg) { const b = $("banner"); b.textContent = msg; b.style.display = msg ? "block" : "none"; }
+function setStatus(state, text) {
+  $("dot").className = "dot" + (state === "on" ? " on" : state === "busy" ? " busy" : "");
+  $("statusText").textContent = text;
+  $("connectBtn").disabled = state !== "off";
+  $("disconnectBtn").disabled = state === "off";
+}
+
+/* ===================================================================
+ * Bluetooth link with a "latest value wins" command scheduler.
+ *
+ * The original interface fired writes without waiting, so the hub got
+ * "GATT operation already in progress" errors that were silently
+ * swallowed - including STOP commands. Here exactly one write is in
+ * flight at a time, per-port values are coalesced, stops jump the
+ * queue, and stops are repeated a few times to be sure they land.
+ * =================================================================== */
+const link = {
+  device: null, char: null, writing: false, useNoResp: false,
+  want: {},        // port -> desired value
+  sent: {},        // port -> last value acknowledged
+  lastSentAt: {},  // port -> ms
+  repeat: {},      // port -> extra resends still owed (for stop/center)
+  soundQueue: [], rawQueue: [], lastPortServed: 0,
+  timer: null,
+};
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    showBanner("This browser has no Web Bluetooth. Use Chrome or Edge on Windows (or Bluefy on iPad).");
+    return;
+  }
+  showBanner("");
+  try {
+    setStatus("busy", "Choose your droid...");
+    const opts = $("acceptAll").checked
+      ? { acceptAllDevices: true, optionalServices: HUBS.map(h => h.service) }
+      : { filters: [{ namePrefix: "w32" }, { namePrefix: "w33" }, { services: [HUBS[0].service] }],
+          optionalServices: HUBS.map(h => h.service) };
+    const device = await navigator.bluetooth.requestDevice(opts);
+    link.device = device;
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    await openGatt();
+  } catch (e) {
+    log("connect failed: " + e.message);
+    if (e.name !== "NotFoundError") showBanner("Connect failed: " + e.message);
+    cleanup();
+  }
+}
+
+async function openGatt() {
+  const device = link.device;
+  setStatus("busy", "Connecting to " + (device.name || "hub") + "...");
+  const server = await device.gatt.connect();
+  let found = null;
+  for (const hub of HUBS) {
+    try {
+      const svc = await server.getPrimaryService(hub.service);
+      found = { hub, char: await svc.getCharacteristic(hub.char) };
+      break;
+    } catch { /* try next hub type */ }
+  }
+  if (!found) throw new Error("Control-hub service not found on " + (device.name || "device"));
+  link.char = found.char;
+  const p = link.char.properties;
+  // Prefer acknowledged writes: they are naturally rate-limited and never silently dropped.
+  link.useNoResp = !p.write && p.writeWithoutResponse;
+  log(`connected to ${device.name} (${found.hub.name}); write=${p.write} noResp=${p.writeWithoutResponse} notify=${p.notify}`);
+  if (p.notify) {
+    try {
+      link.char.addEventListener("characteristicvaluechanged", ev =>
+        log("hub says: " + toHex(new Uint8Array(ev.target.value.buffer))));
+      await link.char.startNotifications();
+    } catch (e) { log("notifications unavailable: " + e.message); }
+  }
+  link.sent = {}; link.lastSentAt = {};
+  setStatus("on", "Connected: " + (device.name || "hub"));
+  emergencyStop();
+  startLoop();
+}
+
+function onDisconnected() {
+  log("hub disconnected");
+  stopLoop();
+  link.char = null;
+  link.writing = false;
+  setStatus("busy", "Lost connection - reconnecting...");
+  // A couple of quiet reconnect attempts; the picker is not needed for a known device.
+  let tries = 0;
+  const retry = async () => {
+    if (!link.device) return;
+    try { await openGatt(); }
+    catch (e) {
+      if (++tries < 3) setTimeout(retry, 1500);
+      else { log("reconnect gave up: " + e.message); showBanner("Lost connection to the droid. Press Connect to try again."); cleanup(); }
+    }
+  };
+  setTimeout(retry, 800);
+}
+
+async function disconnect() {
+  const dev = link.device;
+  if (link.char) {
+    emergencyStop();
+    await new Promise(r => setTimeout(r, 300)); // let the stop go out first
+  }
+  link.device = null; // prevents auto-reconnect
+  if (dev && dev.gatt.connected) dev.gatt.disconnect();
+  cleanup();
+}
+
+function cleanup() {
+  stopLoop();
+  link.char = null; link.writing = false; link.device = null;
+  setStatus("off", "Not connected");
+}
+
+function startLoop() { stopLoop(); link.timer = setInterval(pump, 1000 / settings.sendHz); }
+function stopLoop() { clearInterval(link.timer); link.timer = null; }
+
+function setOutput(port, value, important = false) {
+  value = clampByte(value);
+  if (link.want[port] !== value && important) link.repeat[port] = 2;
+  link.want[port] = value;
+}
+
+async function write(bytes) {
+  link.writing = true;
+  try {
+    if (link.useNoResp) await link.char.writeValueWithoutResponse(bytes);
+    else if (link.char.writeValueWithResponse) await link.char.writeValueWithResponse(bytes);
+    else await link.char.writeValue(bytes);
+    if ($("logWrites").checked) log("-> " + toHex(bytes));
+    return true;
+  } catch (e) {
+    log("write failed (" + toHex(bytes) + "): " + e.message);
+    return false;
+  } finally {
+    link.writing = false;
+  }
+}
+
+async function pump() {
+  if (!link.char || link.writing) return;
+  const now = performance.now();
+
+  const dp = drivePort(), sp = steerPort();
+  const stopPending = link.want[dp] === clampByte(settings.driveStop) && link.sent[dp] !== link.want[dp];
+
+  // 1) one-shot commands (raw, then sounds) - unless a STOP is waiting, which always goes first
+  if (!stopPending) {
+    if (link.rawQueue.length) { await write(link.rawQueue.shift()); return; }
+    if (link.soundQueue.length) { await write(soundPacket(link.soundQueue.shift())); return; }
+  }
+
+  // 2) motors: a pending stop first, otherwise alternate so both stay responsive
+  let ports = link.lastPortServed === dp ? [sp, dp] : [dp, sp];
+  if (stopPending) ports = [dp, sp];
+  for (const port of ports) {
+    const v = link.want[port];
+    if (v === undefined) continue;
+    const changed = link.sent[port] !== v;
+    const owed = link.repeat[port] > 0;
+    const stale = settings.keepAlive && now - (link.lastSentAt[port] || 0) > 1000;
+    if (!changed && !owed && !stale) continue;
+    if (!changed && owed) link.repeat[port]--;
+    if (await write(motorPacket(port, v))) {
+      link.sent[port] = v; link.lastSentAt[port] = now; link.lastPortServed = port;
+    }
+    return;
+  }
+}
+
+/* ===================================================================
+ * Control mixing: normalized stick (-1..1) -> hub values
+ * =================================================================== */
+const input = {
+  stick: { x: 0, y: 0, active: false },
+  keys: { x: 0, y: 0 }, keyHeld: new Set(),
+  pad: { x: 0, y: 0, active: false },
+};
+
+function shape(v) {
+  const dz = settings.deadzone;
+  const a = Math.abs(v);
+  if (a <= dz) return 0;
+  let n = (a - dz) / (1 - dz);
+  n = (1 - settings.expo) * n + settings.expo * n * n * n; // expo curve: fine control near center
+  return Math.sign(v) * clamp(n, 0, 1);
+}
+
+function steerValue(s) {
+  if (settings.invertSteer) s = -s;
+  const c = settings.steerCenter;
+  return s < 0 ? c + (-s) * (settings.steerLeft - c) : c + s * (settings.steerRight - c);
+}
+function driveValue(d) {
+  if (settings.invertDrive) d = -d;
+  if (d === 0) return settings.driveStop;
+  d *= settings.maxSpeed / 100;
+  const stop = settings.driveStop, end = d > 0 ? settings.driveFwd : settings.driveBack;
+  const span = end - stop, dir = Math.sign(span);
+  // skip the dead band where the motor hums but does not turn
+  const startOff = dir * Math.min(settings.driveStart, Math.abs(span));
+  return stop + startOff + Math.abs(d) * (span - startOff);
+}
+
+let lastCmd = { steer: null, drive: null };
+function update() {
+  // precedence: touch/mouse stick > gamepad > keyboard
+  let sx, sy;
+  if (input.stick.active) { sx = shape(input.stick.x); sy = shape(input.stick.y); }
+  else if (input.pad.active) { sx = shape(input.pad.x); sy = shape(input.pad.y); }
+  else { sx = input.keys.x; sy = input.keys.y; }
+
+  const steer = clampByte(steerValue(sx));
+  const drive = clampByte(driveValue(sy));
+  const steerCentered = sx === 0, driveStopped = sy === 0;
+  if (steer !== lastCmd.steer) setOutput(steerPort(), steer, steerCentered);
+  if (drive !== lastCmd.drive) setOutput(drivePort(), drive, driveStopped);
+  lastCmd = { steer, drive };
+  renderMeters(sx, sy, steer, drive);
+}
+
+function emergencyStop() {
+  input.stick = { x: 0, y: 0, active: false };
+  input.keys = { x: 0, y: 0 }; input.keyHeld.clear();
+  resetKnob();
+  lastCmd = { steer: null, drive: null };
+  link.rawQueue = [];
+  setOutput(drivePort(), settings.driveStop, true);
+  setOutput(steerPort(), settings.steerCenter, true);
+  link.sent[drivePort()] = undefined; // force immediate resend of both,
+  link.sent[steerPort()] = undefined; // even if we think they are already at rest
+  update();
+}
+
+function renderMeters(sx, sy, steer, drive) {
+  const bar = (el, v) => {
+    const pct = Math.abs(v) * 50;
+    el.style.left = (v < 0 ? 50 - pct : 50) + "%";
+    el.style.width = pct + "%";
+  };
+  bar($("steerBar"), sx);
+  bar($("driveBar"), sy);
+  $("steerTxt").textContent = sx === 0 ? "center" : `${sx < 0 ? "left" : "right"} ${Math.round(Math.abs(sx) * 100)}%  (${steer})`;
+  $("driveTxt").textContent = sy === 0 ? "stop" : `${sy > 0 ? "fwd" : "back"} ${Math.round(Math.abs(sy) * settings.maxSpeed)}%  (${drive})`;
+}
+
+/* ===================================================================
+ * Touch / mouse joystick (pointer events + capture: no stuck stick)
+ * =================================================================== */
+const base = $("stickBase"), knob = $("knob");
+let pointerId = null;
+function stickFromEvent(e) {
+  const r = base.getBoundingClientRect();
+  const radius = r.width / 2 - 30;
+  let dx = e.clientX - (r.left + r.width / 2);
+  let dy = e.clientY - (r.top + r.height / 2);
+  const dist = Math.hypot(dx, dy);
+  if (dist > radius) { dx *= radius / dist; dy *= radius / dist; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  input.stick = { x: dx / radius, y: -dy / radius, active: true };
+  update();
+}
+function resetKnob() { knob.classList.remove("dragging"); knob.style.transform = "translate(0,0)"; }
+base.addEventListener("pointerdown", e => {
+  pointerId = e.pointerId;
+  base.setPointerCapture(e.pointerId);
+  knob.classList.add("dragging");
+  stickFromEvent(e);
+});
+base.addEventListener("pointermove", e => { if (e.pointerId === pointerId) stickFromEvent(e); });
+const release = e => {
+  if (e.pointerId !== pointerId) return;
+  pointerId = null;
+  input.stick = { x: 0, y: 0, active: false };
+  resetKnob();
+  update();
+};
+base.addEventListener("pointerup", release);
+base.addEventListener("pointercancel", release);
+base.addEventListener("lostpointercapture", release);
+
+/* ===================================================================
+ * Keyboard
+ * =================================================================== */
+const KEYMAP = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
+                 KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") return;
+  if (e.code === "Space" || e.code === "Escape") { e.preventDefault(); emergencyStop(); return; }
+  if (/^Digit[1-9]$/.test(e.code)) { playSound(soundOrder[+e.code.slice(5) - 1]); return; }
+  const k = KEYMAP[e.code];
+  if (!k) return;
+  e.preventDefault();
+  input.keyHeld.add(k); keysToAxes();
+});
+document.addEventListener("keyup", e => {
+  const k = KEYMAP[e.code];
+  if (k) { input.keyHeld.delete(k); keysToAxes(); }
+});
+function keysToAxes() {
+  const h = input.keyHeld;
+  input.keys = { x: (h.has("right") ? 1 : 0) - (h.has("left") ? 1 : 0),
+                 y: (h.has("up") ? 1 : 0) - (h.has("down") ? 1 : 0) };
+  update();
+}
+
+/* ===================================================================
+ * Gamepad (Xbox etc.): left stick Y = drive, right stick X = steer
+ * (left stick X also steers). A/B/X/Y = sounds, Start/Back = STOP.
+ * =================================================================== */
+let padPrevButtons = [];
+function pollPad() {
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const gp = pads[0];
+  if (gp) {
+    $("padStatus").textContent = "🎮 " + gp.id.split("(")[0].trim().slice(0, 28);
+    const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0, rx = gp.axes[2] || 0;
+    const steer = Math.abs(rx) > Math.abs(lx) ? rx : lx;
+    // triggers (buttons 6/7) also work as brake/gas
+    const trig = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);
+    const drive = Math.abs(trig) > 0.05 ? trig : -ly;
+    const active = Math.abs(steer) > settings.deadzone || Math.abs(drive) > settings.deadzone;
+    const was = input.pad.active;
+    input.pad = { x: steer, y: drive, active };
+    if (active || was) update();
+    const pressed = i => gp.buttons[i]?.pressed && !padPrevButtons[i];
+    if (pressed(9) || pressed(8)) emergencyStop();
+    [0, 1, 2, 3].forEach(i => { if (pressed(i)) playSound(soundOrder[i]); });
+    padPrevButtons = gp.buttons.map(b => b.pressed);
+  } else {
+    $("padStatus").textContent = "";
+  }
+  requestAnimationFrame(pollPad);
+}
+
+/* ===================================================================
+ * Safety: stop when the page loses focus or is hidden
+ * =================================================================== */
+window.addEventListener("blur", () => { input.keyHeld.clear(); keysToAxes(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) emergencyStop(); });
+window.addEventListener("beforeunload", () => { if (link.char) link.char.writeValue(motorPacket(drivePort(), settings.driveStop)).catch(() => {}); });
+
+/* ===================================================================
+ * Sounds UI
+ * =================================================================== */
+const soundOrder = SOUNDS.map(([id]) => id);
+function playSound(id) {
+  if (id === undefined) return;
+  if (!link.char) { log("not connected"); return; }
+  if (link.soundQueue.length < 3) link.soundQueue.push(id);
+  const btn = document.querySelector(`#soundGrid [data-id="${id}"]`);
+  if (btn) { btn.classList.add("flash"); setTimeout(() => btn.classList.remove("flash"), 250); }
+}
+function buildSounds() {
+  const grid = $("soundGrid");
+  const add = (id, name, unknown) => {
+    const b = document.createElement("button");
+    b.dataset.id = id;
+    b.innerHTML = `${name}<small>${id.toString(16).toUpperCase().padStart(2, "0")}</small>`;
+    if (unknown) { b.classList.add("unknown"); b.title = "Not in the original list - try it!"; }
+    b.onclick = () => playSound(id);
+    grid.appendChild(b);
+  };
+  SOUNDS.forEach(([id, name], i) => add(id, (i < 9 ? `${i + 1}. ` : "") + name));
+  EXTRA_IDS.forEach(id => add(id, "?", true));
+}
+
+/* ===================================================================
+ * Calibration UI
+ * =================================================================== */
+function buildCalibration() {
+  const grid = $("calGrid");
+  grid.innerHTML = "";
+  for (const [key, label, min, max, step, test] of CAL_FIELDS) {
+    const lab = document.createElement("label"); lab.textContent = label;
+    const inp = document.createElement("input");
+    Object.assign(inp, { type: "range", min, max, step, value: settings[key] });
+    const out = document.createElement("output");
+    const fmt = () => out.textContent = step < 1 ? (+settings[key]).toFixed(2)
+      : `${settings[key]}` + (max === 255 ? ` / 0x${(+settings[key]).toString(16).toUpperCase().padStart(2, "0")}` : "");
+    fmt();
+    inp.oninput = () => {
+      settings[key] = +inp.value; fmt(); saveSettings();
+      if (key === "sendHz" && link.timer) startLoop();
+      if (test) testCal(key);
+      lastCmd = { steer: null, drive: null }; update();
+    };
+    grid.append(lab, inp);
+    if (test) {
+      const wrap = document.createElement("div");
+      wrap.style.display = "flex"; wrap.style.alignItems = "center"; wrap.style.gap = "6px";
+      const t = document.createElement("button");
+      t.className = "test"; t.textContent = "test"; t.title = "Send this value now";
+      t.onclick = () => testCal(key);
+      wrap.append(out, t);
+      grid.append(wrap);
+    } else grid.append(out);
+  }
+  for (const id of ["invertSteer", "invertDrive", "swapPorts", "keepAlive"]) {
+    const cb = $(id);
+    cb.checked = !!settings[id];
+    cb.onchange = () => { settings[id] = cb.checked; saveSettings(); emergencyStop(); };
+  }
+  $("maxSpeed").value = settings.maxSpeed;
+  $("maxSpeedOut").textContent = settings.maxSpeed + "%";
+}
+// While tuning, hold the tested value for a moment so you can watch the motor, then return to rest.
+let calTimer = null;
+function testCal(key) {
+  const isSteer = key.startsWith("steer");
+  setOutput(isSteer ? steerPort() : drivePort(), settings[key], true);
+  clearTimeout(calTimer);
+  calTimer = setTimeout(() => { lastCmd = { steer: null, drive: null }; update(); }, key === "driveStop" ? 3000 : 1200);
+}
+
+/* ===================================================================
+ * Raw command box: hex bytes, "m <port> <value>", or "s <id>"
+ * =================================================================== */
+function sendRaw() {
+  const txt = $("rawInput").value.trim();
+  if (!txt) return;
+  let pkt;
+  const m = txt.match(/^m\s+(\d+)\s+(\d+)$/i), s = txt.match(/^s\s+([0-9a-f]+)$/i);
+  if (m) pkt = motorPacket(+m[1], +m[2]);
+  else if (s) pkt = soundPacket(parseInt(s[1], 16));
+  else {
+    const hex = txt.replace(/[^0-9a-f]/gi, "");
+    if (hex.length % 2) { log("odd number of hex digits"); return; }
+    pkt = Uint8Array.from(hex.match(/../g).map(h => parseInt(h, 16)));
+  }
+  log("queued raw " + toHex(pkt));
+  if (!link.char) { log("not connected"); return; }
+  link.rawQueue.push(pkt);
+}
+
+/* ===================================================================
+ * Wire up
+ * =================================================================== */
+$("connectBtn").onclick = connect;
+$("disconnectBtn").onclick = disconnect;
+$("estop").onclick = emergencyStop;
+$("rawSend").onclick = sendRaw;
+$("rawInput").addEventListener("keydown", e => { if (e.key === "Enter") sendRaw(); });
+$("maxSpeed").oninput = e => {
+  settings.maxSpeed = +e.target.value; saveSettings();
+  $("maxSpeedOut").textContent = settings.maxSpeed + "%";
+  lastCmd = { steer: null, drive: null }; update();
+};
+$("resetCal").onclick = () => { settings = { ...DEFAULTS }; saveSettings(); buildCalibration(); emergencyStop(); log("calibration reset"); };
+
+buildSounds();
+buildCalibration();
+update();
+requestAnimationFrame(pollPad);
+setStatus("off", "Not connected");
+if (!navigator.bluetooth) showBanner("This browser has no Web Bluetooth. Use Chrome or Edge on Windows (or Bluefy on iPad).");
+log(selfTestOk ? "ready - protocol self-test passed" : "WARNING: protocol self-test FAILED");
+</script>
+</body>
+</html>
