@@ -41,16 +41,22 @@
   .dot.busy { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
   .spacer { flex: 1; }
 
-  main { flex: 1; display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr);
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px; padding: 16px; min-height: 0; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    html, body { height: auto; }
+    main { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
+    #soundsPanel { overflow: visible; }
+    .card { padding: 12px; }
+  }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
     padding: 16px; min-height: 0; }
   .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 
   /* drive panel */
   #drivePanel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  #stickBase { position: relative; width: 280px; height: 280px; border-radius: 50%; touch-action: none;
+  #stickBase { position: relative; width: min(280px, 78vw); aspect-ratio: 1; flex-shrink: 0;
+    border-radius: 50%; touch-action: none;
     background: radial-gradient(circle at 50% 50%, #22385c 0%, #18273f 60%, #121d30 100%);
     border: 3px solid var(--silver); box-shadow: inset 0 0 30px rgba(0,0,0,.6); }
   #stickBase::before, #stickBase::after { content: ""; position: absolute; background: rgba(201,211,224,.12); }
@@ -73,7 +79,8 @@
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
   #estop { font-size: 20px; padding: 14px 30px; letter-spacing: 1px; }
   .slider { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; }
-  .slider label { min-width: 92px; color: var(--dim); font-size: 13px; }
+  .slider label { min-width: 80px; color: var(--dim); font-size: 13px; }
+  .slider input { min-width: 0; }
   .slider input { flex: 1; }
   .slider output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
   .hint { color: var(--dim); font-size: 12px; text-align: center; }
@@ -85,6 +92,28 @@
   #soundGrid button small { position: absolute; top: 3px; right: 6px; font-size: 10px; color: var(--dim); font-weight: 400; }
   #soundGrid button.flash { background: var(--blue); border-color: var(--blue); }
   #soundGrid button.unknown { border-style: dashed; color: var(--dim); }
+
+  /* dances + recordings */
+  #danceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  #danceGrid button { padding: 12px 8px; font-weight: 600; display: flex; flex-direction: column;
+    align-items: center; gap: 2px; }
+  #danceGrid .icon { font-size: 24px; line-height: 1; }
+  #danceGrid small, .recItem small { color: var(--dim); font-weight: 400; font-size: 11px; }
+  button.playing { background: var(--green) !important; border-color: var(--green) !important;
+    color: #04210b !important; animation: pulse 1s ease-in-out infinite; }
+  button.playing small { color: #0b3d18 !important; }
+  button.recording { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700;
+    animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .72; } }
+  .recRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #recBtn { min-width: 128px; font-weight: 600; }
+  .recRow .hint { text-align: left; flex: 1; }
+  #recList { display: flex; flex-direction: column; gap: 6px; }
+  #recList:empty { display: none; }
+  .recItem { display: flex; gap: 6px; align-items: stretch; }
+  .recItem .play { flex: 1; display: flex; justify-content: space-between; align-items: center;
+    font-weight: 600; text-align: left; }
+  .recItem .mini { padding: 8px 12px; }
 
   details { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
   details summary { cursor: pointer; font-weight: 600; color: var(--silver); }
@@ -144,11 +173,19 @@
     <div class="row">
       <button id="estop" class="danger">STOP</button>
     </div>
-    <div class="hint">Drag the stick &middot; keys: W A S D / arrows, Space = stop, 1&ndash;9 = sounds &middot; Xbox / gamepad supported</div>
+    <div class="hint">Drag the stick &middot; keys: W A S D / arrows, Space = stop, 1&ndash;9 = sounds, R = record &middot; Xbox / gamepad supported</div>
   </section>
 
   <!-- RIGHT: sounds + settings -->
   <section class="card" id="soundsPanel">
+    <h2>Dance floor</h2>
+    <div id="danceGrid"></div>
+    <div class="recRow">
+      <button id="recBtn">● Record</button>
+      <span id="recInfo" class="hint"></span>
+    </div>
+    <div id="recList"></div>
+
     <h2>Sounds</h2>
     <div id="soundGrid"></div>
 
@@ -509,11 +546,13 @@ function driveValue(d) {
 
 let lastCmd = { steer: null, drive: null };
 function update() {
-  // precedence: touch/mouse stick > gamepad > keyboard
-  let sx, sy;
+  // precedence: touch/mouse stick > gamepad > keyboard > playing sequence
+  let sx = 0, sy = 0;
   if (input.stick.active) { sx = shape(input.stick.x); sy = shape(input.stick.y); }
   else if (input.pad.active) { sx = shape(input.pad.x); sy = shape(input.pad.y); }
-  else { sx = input.keys.x; sy = input.keys.y; }
+  else if (input.keyHeld.size) { sx = input.keys.x; sy = input.keys.y; }
+  else if (player.active) { sx = player.x; sy = player.y; }
+  if (!player.active) recordMove(sx, sy);
 
   const steer = clampByte(steerValue(sx));
   const drive = clampByte(driveValue(sy));
@@ -525,6 +564,7 @@ function update() {
 }
 
 function emergencyStop() {
+  stopPlayback(false);
   input.stick = { x: 0, y: 0, active: false };
   input.keys = { x: 0, y: 0 }; input.keyHeld.clear();
   resetKnob();
@@ -567,6 +607,7 @@ function stickFromEvent(e) {
 }
 function resetKnob() { knob.classList.remove("dragging"); knob.style.transform = "translate(0,0)"; }
 base.addEventListener("pointerdown", e => {
+  stopPlayback();
   pointerId = e.pointerId;
   base.setPointerCapture(e.pointerId);
   knob.classList.add("dragging");
@@ -593,9 +634,11 @@ document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "range") return;
   if (e.code === "Space" || e.code === "Escape") { e.preventDefault(); emergencyStop(); return; }
   if (/^Digit[1-9]$/.test(e.code)) { playSound(soundOrder[+e.code.slice(5) - 1]); return; }
+  if (e.code === "KeyR" && !e.repeat) { toggleRecording(); return; }
   const k = KEYMAP[e.code];
   if (!k) return;
   e.preventDefault();
+  if (!e.repeat) stopPlayback();
   input.keyHeld.add(k); keysToAxes();
 });
 document.addEventListener("keyup", e => {
@@ -626,6 +669,7 @@ function pollPad() {
     const drive = Math.abs(trig) > 0.05 ? trig : -ly;
     const active = Math.abs(steer) > settings.deadzone || Math.abs(drive) > settings.deadzone;
     const was = input.pad.active;
+    if (active && !was) stopPlayback();
     input.pad = { x: steer, y: drive, active };
     if (active || was) update();
     const pressed = i => gp.buttons[i]?.pressed && !padPrevButtons[i];
@@ -646,12 +690,210 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) emerg
 window.addEventListener("beforeunload", () => { if (link.char) link.char.writeValue(motorPacket(drivePort(), settings.driveStop)).catch(() => {}); });
 
 /* ===================================================================
+ * Sequences: a timed list of events, used by both dances and recordings.
+ *   { duration: ms, events: [ {t, x, y} | {t, s} ] }
+ *   x = steering -1..1 (left..right), y = drive -1..1 (back..fwd),
+ *   s = sound id. Drive is still capped by the Speed limit slider.
+ * Any manual input (stick, keys, gamepad, STOP) cancels playback.
+ * =================================================================== */
+const player = { active: false, seq: null, key: null, start: 0, idx: 0, x: 0, y: 0, timer: null };
+
+function playSequence(seq, key) {
+  stopPlayback(false);
+  if (recorder.on) stopRecording();
+  Object.assign(player, { active: true, seq, key, start: performance.now(), idx: 0, x: 0, y: 0 });
+  player.timer = setInterval(playTick, 20);
+  log(`playing ${key}`);
+  playTick();
+  renderPlayState();
+}
+function playTick() {
+  if (!player.active) return;
+  const t = performance.now() - player.start, ev = player.seq.events;
+  while (player.idx < ev.length && ev[player.idx].t <= t) {
+    const e = ev[player.idx++];
+    if ("s" in e) playSound(e.s, true);
+    else { player.x = e.x; player.y = e.y; }
+  }
+  if (t >= player.seq.duration) { stopPlayback(); return; }
+  update();
+}
+function stopPlayback(withUpdate = true) {
+  if (!player.active) return;
+  clearInterval(player.timer);
+  Object.assign(player, { active: false, key: null, x: 0, y: 0 });
+  renderPlayState();
+  if (withUpdate) update(); // returns to stop + centered
+}
+function togglePlay(seq, key) {
+  if (player.active && player.key === key) stopPlayback();
+  else playSequence(seq, key);
+}
+function renderPlayState() {
+  document.querySelectorAll("[data-play-key]").forEach(b =>
+    b.classList.toggle("playing", player.active && b.dataset.playKey === player.key));
+}
+
+/* ---------- Recorder ---------- */
+const MAX_RECORD_MS = 3 * 60 * 1000;
+const recorder = { on: false, start: 0, events: [], last: null, timer: null };
+let recordings = loadRecordings();
+function loadRecordings() {
+  try { return JSON.parse(localStorage.getItem("r2droid.recordings") || "[]"); } catch { return []; }
+}
+function saveRecordings() { localStorage.setItem("r2droid.recordings", JSON.stringify(recordings)); }
+
+function recordMove(x, y) {
+  if (!recorder.on) return;
+  x = Math.round(x * 50) / 50; y = Math.round(y * 50) / 50; // 2% steps keeps recordings small
+  const l = recorder.last;
+  if (l && l.x === x && l.y === y) return;
+  recorder.last = { x, y };
+  recorder.events.push({ t: Math.round(performance.now() - recorder.start), x, y });
+}
+function recordSound(id) {
+  if (recorder.on) recorder.events.push({ t: Math.round(performance.now() - recorder.start), s: id });
+}
+function startRecording() {
+  stopPlayback();
+  Object.assign(recorder, { on: true, start: performance.now(), events: [], last: null });
+  lastCmd = { steer: null, drive: null };
+  update(); // captures the starting position at t=0
+  recorder.timer = setInterval(renderRecState, 250);
+  renderRecState();
+  log("recording...");
+}
+function stopRecording() {
+  if (!recorder.on) return;
+  const duration = Math.round(performance.now() - recorder.start);
+  recorder.on = false;
+  clearInterval(recorder.timer);
+  const ev = recorder.events;
+  const didSomething = ev.some(e => "s" in e || e.x !== 0 || e.y !== 0);
+  if (!didSomething) { log("recording discarded (nothing happened)"); renderRecState(); return; }
+  ev.push({ t: duration, x: 0, y: 0 });
+  let n = recordings.length + 1;
+  while (recordings.some(r => r.name === `Recording ${n}`)) n++;
+  recordings.push({ id: Date.now().toString(36), name: `Recording ${n}`, duration, events: ev });
+  saveRecordings();
+  log(`saved Recording ${n} (${fmtTime(duration)}, ${ev.length} events)`);
+  renderRecState();
+  renderRecordings();
+}
+function toggleRecording() { recorder.on ? stopRecording() : startRecording(); }
+const fmtTime = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function renderRecState() {
+  const btn = $("recBtn");
+  if (recorder.on) {
+    const el = performance.now() - recorder.start;
+    if (el >= MAX_RECORD_MS) { stopRecording(); return; }
+    btn.textContent = `■ Stop  ${fmtTime(el)}`;
+    btn.classList.add("recording");
+    $("recInfo").textContent = "Recording! Drive and play sounds, then press Stop (or R).";
+  } else {
+    btn.textContent = "● Record";
+    btn.classList.remove("recording");
+    $("recInfo").textContent = recordings.length ? "" : "Press Record (or R), drive and play sounds, then Stop. R2 can replay it.";
+  }
+}
+function renderRecordings() {
+  const list = $("recList");
+  list.innerHTML = "";
+  for (const rec of recordings) {
+    const row = document.createElement("div");
+    row.className = "recItem";
+    const play = document.createElement("button");
+    play.className = "play";
+    play.dataset.playKey = "rec:" + rec.id;
+    const name = document.createElement("span"); name.textContent = "▶ " + rec.name;
+    const dur = document.createElement("small"); dur.textContent = fmtTime(rec.duration);
+    play.append(name, dur);
+    play.onclick = () => togglePlay(rec, "rec:" + rec.id);
+    const ren = document.createElement("button");
+    ren.className = "mini"; ren.textContent = "✎"; ren.title = "Rename";
+    ren.onclick = () => {
+      const n = prompt("Name this recording:", rec.name);
+      if (n && n.trim()) { rec.name = n.trim().slice(0, 40); saveRecordings(); renderRecordings(); }
+    };
+    const del = document.createElement("button");
+    del.className = "mini"; del.textContent = "✕"; del.title = "Delete";
+    del.onclick = () => {
+      if (!confirm(`Delete "${rec.name}"? This can't be undone.`)) return;
+      if (player.key === "rec:" + rec.id) stopPlayback();
+      recordings = recordings.filter(r => r !== rec); saveRecordings(); renderRecordings(); renderRecState();
+    };
+    row.append(play, ren, del);
+    list.appendChild(row);
+  }
+  renderPlayState();
+}
+
+/* ---------- Preset dances ----------
+ * Each step: [milliseconds, steer, drive, soundId?]. Most dances balance
+ * forward and back so R2 stays roughly in place; Spin Out and Zig-Zag travel. */
+const S = { startup: 0x0E, cheery: 0x11, excited: 0x12, love: 0x17, wow: 0x08, beep: 0x15, bleep: 0x16,
+            whistle: 0x14, chitter: 0x19, chatter: 0x18, sad: 0x10, descending: 0x13, thbt: 0x06, scream: 0x0F, surprise: 0x0C };
+const step = (ms, steer = 0, drive = 0, sound) => [ms, steer, drive, sound];
+const rep = (n, ...steps) => Array.from({ length: n }, () => steps).flat();
+const sweep = (from, to, n, ms, drive) =>
+  Array.from({ length: n }, (_, i) => step(ms, from + (to - from) * i / (n - 1), drive));
+function compile(steps) {
+  let t = 0;
+  const events = [];
+  for (const [ms, x, y, s] of steps) {
+    events.push({ t, x, y });
+    if (s !== undefined) events.push({ t, s });
+    t += ms;
+  }
+  events.push({ t, x: 0, y: 0 });
+  return { duration: t, events };
+}
+const DANCES = [
+  { name: "Happy Wiggle", icon: "💃", steps: [
+      step(500, 0, 0, S.cheery), ...rep(4, step(250, -1), step(250, 1)),
+      step(250, 0, 0, S.excited), ...rep(3, step(300, 0, 0.7), step(300, 0, -0.7)),
+      step(800, 0, 0, S.love)] },
+  { name: "Shimmy Shake", icon: "🕺", steps: [
+      step(300, 0, 0, S.chitter), ...rep(5, step(180, -0.6, 0.7), step(180, 0.6, -0.7)),
+      step(250, 0, 0, S.chatter), ...rep(5, step(180, 0.6, 0.7), step(180, -0.6, -0.7)),
+      step(600, 0, 0, S.beep)] },
+  { name: "Disco Sweep", icon: "🪩", steps: [
+      step(400, 0, 0, S.startup),
+      ...rep(2, ...sweep(-1, 1, 9, 160, 0.5), ...sweep(1, -1, 9, 160, -0.5)),
+      step(300, 0, 0, S.whistle), ...rep(3, step(150, -1), step(150, 1)),
+      step(600, 0, 0, S.excited)] },
+  { name: "Sad Shuffle", icon: "😢", steps: [
+      step(1200, 0, 0, S.sad), step(1400, -0.3, -0.45), step(1400, 0.3, -0.45, S.descending),
+      step(700), ...rep(3, step(400, -0.5), step(400, 0.5)), step(900, 0, 0, S.thbt)] },
+  { name: "Zig-Zag Parade", icon: "⚡", steps: [
+      step(400, 0, 0, S.whistle), ...rep(3, step(800, -0.8, 0.6, S.beep), step(800, 0.8, 0.6, S.bleep)),
+      step(400, 0, 0, S.surprise), ...rep(3, step(800, -0.8, -0.6), step(800, 0.8, -0.6)),
+      step(600, 0, 0, S.excited)] },
+  { name: "Spin Out", icon: "🌀", steps: [
+      step(700, 0, 0, S.startup), step(2500, 1, 0.8, S.wow), step(500),
+      step(2500, -1, 0.8, S.chitter), step(800, 0, 0, S.scream)] },
+].map(d => ({ ...d, seq: compile(d.steps) }));
+
+function buildDances() {
+  const grid = $("danceGrid");
+  DANCES.forEach((d, i) => {
+    const b = document.createElement("button");
+    b.dataset.playKey = "dance:" + i;
+    b.innerHTML = `<span class="icon">${d.icon}</span>${d.name}<small>${fmtTime(d.seq.duration)}</small>`;
+    b.onclick = () => togglePlay(d.seq, "dance:" + i);
+    grid.appendChild(b);
+  });
+}
+
+/* ===================================================================
  * Sounds UI
  * =================================================================== */
 const soundOrder = SOUNDS.map(([id]) => id);
-function playSound(id) {
+function playSound(id, fromPlayback = false) {
   if (id === undefined) return;
-  if (!link.char) { log("not connected"); return; }
+  if (!fromPlayback) recordSound(id);
+  if (!link.char) { if (!fromPlayback) log("not connected"); return; }
   if (link.soundQueue.length < 3) link.soundQueue.push(id);
   const btn = document.querySelector(`#soundGrid [data-id="${id}"]`);
   if (btn) { btn.classList.add("flash"); setTimeout(() => btn.classList.remove("flash"), 250); }
@@ -754,6 +996,10 @@ $("maxSpeed").oninput = e => {
 $("resetCal").onclick = () => { settings = { ...DEFAULTS }; saveSettings(); buildCalibration(); emergencyStop(); log("calibration reset"); };
 
 buildSounds();
+buildDances();
+renderRecordings();
+renderRecState();
+$("recBtn").onclick = toggleRecording;
 buildCalibration();
 update();
 requestAnimationFrame(pollPad);

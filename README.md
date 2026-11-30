@@ -60,12 +60,31 @@ Every one of the 402 packets captured in the original repo fits this format:
 
 ## Features
 - Touch/mouse joystick using pointer capture, so the stick can't get stuck: X steers, Y drives.
-- Keyboard: `W A S D` or the arrow keys. `Space`/`Esc` is STOP. `1`–`9` play sounds.
+- Keyboard: `W A S D` or the arrow keys. `Space`/`Esc` is STOP. `1`–`9` play sounds. `R` starts and stops recording.
 - Gamepad (Xbox etc.): left stick Y or the triggers drive, either stick X steers, `A/B/X/Y` play sounds, `Start`/`Back` is STOP.
 - A speed-limit slider (kid mode), plus deadzone and expo for fine control near center.
 - **Calibration** saved in the browser: steering left/center/right, drive fwd/stop/back, motor start threshold, invert and swap-port options, each with a **test** button.
 - Safety stop when the tab is hidden, on disconnect, or when you press STOP. Auto-reconnects after a dropout.
 - Debug log and a raw command box: hex like `140202897BCC`, `m <port> <value>`, or `s <hexId>`.
+
+## Dance floor
+
+**Preset dances.** Tap a dance to play it, and tap it again to stop. It glows green while it plays.
+
+| Dance | Length | Notes |
+|---|---|---|
+| 💃 Happy Wiggle | 5 s | Wiggles the steering, shimmies forward and back, ends with "I love you". Stays in place. |
+| 🕺 Shimmy Shake | 5 s | Quick back-and-forth with the steering swinging. Stays in place. |
+| 🪩 Disco Sweep | 8 s | Steering sweeps slowly from side to side while rolling forward, then back. |
+| 😢 Sad Shuffle | 8 s | Slow, sad reverse with a droopy head-shake. |
+| ⚡ Zig-Zag Parade | 11 s | Zig-zags forward, then back. **Needs floor space.** |
+| 🌀 Spin Out | 7 s | Full-lock circles one way, then the other. **Needs the most floor space.** |
+
+**Record and replay.** Press **● Record** (or `R`), then drive with the joystick, keyboard or gamepad and play sounds. Press **Stop** and it's saved as "Recording 1", "Recording 2" and so on. Press a recording to replay it exactly. ✎ renames it, ✕ deletes it. Recordings are saved in this browser and can be up to 3 minutes long. You can record without being connected, to practise.
+
+- Grabbing the joystick, pressing a drive key, moving the gamepad, or pressing STOP immediately stops a dance or replay and gives you control back.
+- Dances and replays still respect the **Speed limit** slider, so turn it up for livelier moves.
+- With no sensors, every move runs on timing alone. The droid will drift a little depending on the battery and the floor surface.
 
 ## Tuning tips
 1. Steering not straight? Nudge **Steer center** until the wheel points straight.
